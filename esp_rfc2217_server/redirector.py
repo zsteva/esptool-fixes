@@ -5,6 +5,7 @@
 import threading
 import time
 import logging
+import socket
 
 from esp_rfc2217_server.esp_port_manager import EspPortManager
 
@@ -13,6 +14,7 @@ class Redirector:
     def __init__(self, serial_instance, socket, debug=False, esp32r0delay=False):
         self.serial = serial_instance
         self.socket = socket
+        self.socket.settimeout(1.0)
         self._write_lock = threading.Lock()
         self.rfc2217 = EspPortManager(
             self.serial,
@@ -21,13 +23,20 @@ class Redirector:
             logger=logging.getLogger("rfc2217.server") if debug else None,
         )
         self.log = logging.getLogger("redirector")
+        if debug:
+            self.log.setLevel(logging.DEBUG)
         self.force_exit = False
 
     def statusline_poller(self):
         self.log.debug("status line poll thread started")
         while self.alive:
-            time.sleep(1)
-            self.rfc2217.check_modem_lines()
+            try:
+                time.sleep(1)
+                self.rfc2217.check_modem_lines()
+            except OSError as msg:
+                self.log.error("{}".format(msg))
+                break
+        self.alive = False
         self.log.debug("status line poll thread terminated")
 
     def shortcircuit(self):
@@ -73,6 +82,8 @@ class Redirector:
                 if not data:
                     break
                 self.serial.write(b"".join(self.rfc2217.filter(data)))
+            except socket.timeout as exp:
+                continue
             except OSError as msg:
                 self.log.error("{}".format(msg))
                 # probably got disconnected
@@ -82,7 +93,6 @@ class Redirector:
     def stop(self):
         """Stop copying"""
         self.log.debug("stopping")
-        if self.alive:
-            self.alive = False
-            self.thread_read.join()
-            self.thread_poll.join()
+        self.alive = False
+        self.thread_read.join()
+        self.thread_poll.join()

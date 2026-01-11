@@ -85,7 +85,6 @@ def main():
         sys.exit(1)
 
     logging.info(f"Serving serial port: {ser.name}")
-    settings = ser.get_settings()
 
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -116,8 +115,12 @@ def main():
         try:
             logging.info(f"Connected by {addr[0]}:{addr[1]}")
             client_socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+            ser.open()
             ser.rts = True
             ser.dtr = True
+            settings = ser.get_settings()
+
             # enter network <-> serial loop
             r = Redirector(ser, client_socket, args.verbosity > 0, args.r0)
             try:
@@ -125,17 +128,21 @@ def main():
             finally:
                 logging.info("Disconnected")
                 r.stop()
-                client_socket.close()
-                ser.dtr = False
-                ser.rts = False
                 # Restore port settings (may have been changed by RFC 2217
                 # capable client)
                 ser.apply_settings(settings)
         except KeyboardInterrupt:
             print(flush=True)
             break
+        except serial.SerialException as e:
+            logging.error(f"Could not open serial port {ser.name}: {e}")
         except OSError as msg:
             logging.error(str(msg))
+
+        client_socket.close()
+        ser.close()
+        ser.dtr = False
+        ser.rts = False
 
     logging.info("--- exit ---")
 

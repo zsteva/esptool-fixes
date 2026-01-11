@@ -41,6 +41,8 @@ class EspPortManager(serial.rfc2217.PortManager):
         super().__init__(serial_port, connection, logger)
 
     def _telnet_process_subnegotiation(self, suboption):
+        return super()._telnet_process_subnegotiation(suboption)
+
         if suboption[0:1] == COM_PORT_OPTION and suboption[1:2] == SET_CONTROL:
             if suboption[2:3] == SET_CONTROL_DTR_OFF:
                 self.is_download_mode = False
